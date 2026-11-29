@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
-import {targets,urlFor,inspectHTML} from "../toolify-live-index-gate.mjs";
+import {targets,urlFor,inspectHTML,summarize} from "../toolify-live-index-gate.mjs";
 
 const source=readFileSync(fileURLToPath(new URL("../../site/src/lib/tools/registry.ts",import.meta.url)),"utf8");
 function sourceBlock(start,end) {
@@ -35,4 +35,14 @@ test("reject noindex, missing canonical, bad HTTP and redirect",()=>{
  assert.ok(!inspectHTML(html,{get:()=> "noindex"},url,200,url).pass);
  assert.ok(!inspectHTML(html,{get:()=>null},url,404,url).pass);
  assert.ok(!inspectHTML(html,{get:()=>null},url,200,url+"/").pass);
+});
+
+test("none is equivalent to noindex and cannot pass",()=>{
+ const url=urlFor(targets[0]);
+ const html='<head><title>Workdays</title><link rel="canonical" href="'+url+'"><meta name="googlebot" content="none"></head>';
+ assert.equal(inspectHTML(html,{get:()=>null},url,200,url).pass,false);
+});
+test("network failures and transient HTTP responses are unverified, not confirmed SEO defects",()=>{
+ const rows=[{pass:true,httpStatus:200},{pass:false,httpStatus:200},{pass:false,httpStatus:404},{pass:false,error:"timeout"},{pass:false,httpStatus:429},{pass:false,httpStatus:503}];
+ assert.deepEqual(summarize(rows),{checked:6,verified:3,liveIndexable:1,problems:2,unavailable:3});
 });
