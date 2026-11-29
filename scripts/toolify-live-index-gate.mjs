@@ -37,11 +37,20 @@ export function inspectHTML(html,headers,url,status,finalUrl){
   const tags=[...head.matchAll(/<link\b[^>]*>/gi)].map(x=>x[0]);
   const canonicals=tags.filter(t=>(attr(t,"rel")??"").toLowerCase().split(/\s+/).includes("canonical"))
     .map(t=>attr(t,"href"));
-  const noindex=/(^|[\s,;])noindex($|[\s,;])/i.test(robotsMeta+","+String(xRobots??""));
+  const noindex=/(^|[\s,;])(?:noindex|none)($|[\s,;])/i.test(robotsMeta+","+String(xRobots??""));
   const canonical=canonicals[0]??null;
   return {url,httpStatus:status,finalUrl,canonical,canonicalCount:canonicals.length,
     robotsMeta,xRobots,noindex,pass:status===200&&finalUrl===url&&canonicals.length===1&&
     canonical===url&&!noindex&&/<title\b[^>]*>[^<]+<\/title>/i.test(head)};
+}
+// Network failures are unverified observations, not confirmed SEO defects.
+export function summarize(results){
+ const unavailable=results.filter(r=>r.error || r.httpStatus===429 || r.httpStatus>=500);
+ const verified=results.filter(r=>!unavailable.includes(r));
+ return {checked:results.length,verified:verified.length,
+   liveIndexable:verified.filter(r=>r.pass).length,
+   problems:verified.filter(r=>!r.pass).length,
+   unavailable:unavailable.length};
 }
 export async function main(){
  const results=await Promise.all(targets.map(async t=>{
@@ -54,7 +63,7 @@ export async function main(){
    }catch(e){return {url,locale:t[0],slug:t[1],indexIntent:t[2],pass:false,error:String(e.message??e)};}
  }));
  const bad=results.filter(r=>!r.pass);
- const summary={checked:results.length,liveIndexable:results.length-bad.length,problems:bad.length,
+ const summary={...summarize(results),
    note:"Source intended indexability and live HTML are distinct from Google's cached index verdict. All 12 URL Inspection rows are a selected test cohort, not the whole site.",
    checkedAtUtc:new Date().toISOString(),results};
  console.log(JSON.stringify(summary,null,2));
@@ -63,10 +72,11 @@ export async function main(){
    appendFileSync(process.env.GITHUB_STEP_SUMMARY,
      "## Toolify 12URL live indexability\n\n"+
      "- Pass: "+(results.length-bad.length)+"/12\n"+
-     "- Live failures: "+bad.length+"\n\n"+
+     "- Confirmed live failures: "+summary.problems+"\n"+
+     "- Unavailable / retry needed: "+summary.unavailable+"\n\n"+
      "| URL | HTTP | canonical | noindex | Result |\n|---|---|---|---|---|\n"+
      results.map(x=>"| "+x.url+" | "+(x.httpStatus??"ERROR")+" | "+(x.canonical??"missing")+
-       " | "+(x.noindex??"unknown")+" | "+(x.pass?"PASS":"FAIL")+" |").join("\n")+"\n");
+       " | "+(x.noindex??"unknown")+" | "+(x.error || x.httpStatus===429 || x.httpStatus>=500?"UNVERIFIED":x.pass?"PASS":"FAIL")+" |").join("\n")+"\n");
  }
  if(bad.length)process.exitCode=1;
 }
