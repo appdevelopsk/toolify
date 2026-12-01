@@ -21,6 +21,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const entries: MetadataRoute.Sitemap = [];
   const IDX = LOCALES.filter(isIndexedLocale);
 
+  // lastmod: 一覧系ページは「載せている索引対象ツールの最新更新日」を使う(実際に中身が
+  // 変わった日)。embed-guide は本文の最終改稿日。Google は changefreq/priority を読まず
+  // lastmod だけを使うため、全 URL に付ける。
+  const latest = (dates: readonly string[]) =>
+    dates.reduce((a, b) => (a > b ? a : b), "");
+  const indexedTools = listTools().filter((t) => indexableLocalesFor(t.slug).length > 0);
+  const siteLatest = latest(indexedTools.map((t) => t.updatedAt));
+  const EMBED_GUIDE_UPDATED = "2026-11-14";
+
   const cluster = (path: string, locales: readonly string[]) => {
     const alternates: Record<string, string> = {};
     for (const l of locales) alternates[l] = `${siteConfig.url}/${l}${path}`;
@@ -33,6 +42,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     for (const locale of IDX) {
       entries.push({
         url: `${siteConfig.url}/${locale}${path}`,
+        lastModified: path === "/embed-guide" ? EMBED_GUIDE_UPDATED : siteLatest,
         changeFrequency: "weekly",
         priority: path === "" ? 1.0 : 0.6,
         alternates: { languages },
@@ -64,9 +74,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
   for (const cat of toolCats) {
     const path = `/tools/category/${cat}`;
     const languages = cluster(path, IDX);
+    const catLatest = latest(listIndexableByCategory(cat).map((t) => t.updatedAt)) || siteLatest;
     for (const locale of IDX) {
       entries.push({
         url: `${siteConfig.url}/${locale}${path}`,
+        lastModified: catLatest,
         changeFrequency: "weekly",
         priority: 0.5,
         alternates: { languages },

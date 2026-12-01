@@ -129,6 +129,7 @@ export function buildMetadata(params: BuildMetadataParams): Metadata {
     robots: {
       index: indexable,
       follow: true,
+      "max-image-preview": "large",
       googleBot: {
         index: indexable,
         follow: true,
